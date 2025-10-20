@@ -1,2 +1,4 @@
 /package-lock.json
 /package.json
+config.bat
+node_modules
