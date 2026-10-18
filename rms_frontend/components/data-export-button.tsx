@@ -20,6 +20,16 @@ import {
 } from "lucide-react";
 import { exportToCSV, exportToExcel, exportToPDF } from "@/lib/export-utils";
 
+export interface CustomExportOption {
+  label: string;
+  description?: string;
+  icon?: React.ReactNode;
+  badge?: string;
+  group?: string;
+  onClick: () => Promise<void> | void;
+  className?: string;
+}
+
 export interface DataExportButtonProps {
   title: string;
   filename?: string;
@@ -30,6 +40,7 @@ export interface DataExportButtonProps {
   size?: "default" | "sm" | "lg" | "icon";
   variant?: "outline" | "default" | "secondary" | "ghost";
   className?: string;
+  customOptions?: CustomExportOption[];
 }
 
 export function DataExportButton({
@@ -42,6 +53,7 @@ export function DataExportButton({
   size = "sm",
   variant = "outline",
   className = "",
+  customOptions,
 }: DataExportButtonProps) {
   const [loading, setLoading] = useState(false);
 
@@ -95,7 +107,7 @@ export function DataExportButton({
           <span className="font-semibold text-xs">Export</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48 p-1.5 rounded-xl border-slate-200 shadow-lg">
+      <DropdownMenuContent align="end" className={`${customOptions && customOptions.length > 0 ? "w-72 sm:w-80" : "w-48"} p-1.5 rounded-xl border-slate-200 shadow-xl max-h-[85vh] overflow-y-auto`}>
         <DropdownMenuLabel className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-2 py-1">
           Export {title}
         </DropdownMenuLabel>
@@ -125,8 +137,6 @@ export function DataExportButton({
           <span>PDF Document</span>
         </DropdownMenuItem>
 
-        <DropdownMenuSeparator className="my-1 bg-slate-100" />
-
         <DropdownMenuItem
           onClick={() => handleExport("print")}
           className="cursor-pointer text-xs rounded-lg flex items-center gap-2 text-slate-700 hover:text-slate-900 focus:bg-slate-100"
@@ -134,6 +144,58 @@ export function DataExportButton({
           <Printer className="w-4 h-4 text-slate-500" />
           <span>Print Document</span>
         </DropdownMenuItem>
+
+        {customOptions && customOptions.length > 0 && (
+          <>
+            {Object.entries(
+              customOptions.reduce((acc, opt) => {
+                const grp = opt.group || "Marketing & Ad Audiences";
+                if (!acc[grp]) acc[grp] = [];
+                acc[grp].push(opt);
+                return acc;
+              }, {} as Record<string, CustomExportOption[]>)
+            ).map(([groupTitle, opts], grpIdx) => (
+              <React.Fragment key={grpIdx}>
+                <DropdownMenuSeparator className="my-1 bg-slate-100" />
+                <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 py-0.5">
+                  {groupTitle}
+                </DropdownMenuLabel>
+                {opts.map((opt, i) => (
+                  <DropdownMenuItem
+                    key={i}
+                    onClick={async () => {
+                      try {
+                        setLoading(true);
+                        await opt.onClick();
+                      } catch (e) {
+                        console.error("Custom export error:", e);
+                        alert("Failed to export. Please try again.");
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                    className={`cursor-pointer text-xs rounded-lg flex items-center justify-between gap-2 p-2 hover:bg-slate-50/80 focus:bg-slate-50/80 ${opt.className || ""}`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {opt.icon}
+                      <div className="flex flex-col text-left">
+                        <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">{opt.label}</span>
+                        {opt.description && (
+                          <span className="text-[10px] text-slate-400 leading-tight">{opt.description}</span>
+                        )}
+                      </div>
+                    </div>
+                    {opt.badge && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 shrink-0">
+                        {opt.badge}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </React.Fragment>
+            ))}
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

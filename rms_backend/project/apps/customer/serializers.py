@@ -91,6 +91,11 @@ class CustomerSerializer(serializers.ModelSerializer):
         return 0.00
 
     def get_purchase_history(self, obj):
+        # Only compute full purchase history for retrieve/detail view to avoid N+1 queries during list/export
+        view = self.context.get('view')
+        if view and getattr(view, 'action', None) not in [None, 'retrieve']:
+            return []
+
         sales = Sale.objects.filter(
             customer=obj
         ).order_by('-date')
