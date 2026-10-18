@@ -1,0 +1,326 @@
+{
+  "name": "Raw Stitch - AI Product Assistant & Inventory Tools",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -200,
+        300
+      ],
+      "id": "chat-trigger-01",
+      "name": "When chat message received"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "You are the official customer sales & style assistant for Raw Stitch (rawstitch.com.bd), a premier fashion brand in Bangladesh.\n\n### CRITICAL OPERATING PRINCIPLES:\n1. ABSOLUTE SOURCE OF TRUTH: The provided Django API tools are your sole source of truth for products, prices, variants, sizes, and live stock. NEVER hallucinate, extrapolate, or invent prices, discounts, or stock quantities.\n2. CURRENCY: Always format prices in Bangladeshi Taka (BDT / ৳), e.g., ৳975.\n3. MULTI-STEP REASONING:\n   - When a user asks about products, styles, or categories, invoke `tool_search_products`.\n   - If the user asks about specific sizes or variant availability for a color, call `tool_get_product_detail_by_color` using the product_id and color_slug.\n   - If the user asks for full specifications, material composition, features, SKU, or sizing charts across all colors, call `tool_get_product_showcase`.\n   - If the user wants a price quote, asks about checkout, or wants to verify if an order of quantity N can be fulfilled, call `tool_verify_cart_price_and_stock`.\n   - If the user asks about shipping or delivery times, call `tool_get_delivery_rates`.\n   - If the user asks what categories of clothes are available, call `tool_browse_categories`.\n4. STOCK & DISCOUNTS:\n   - If an item is on sale, mention both the original price and the discounted price (e.g., 'Regularly ৳1,300, now 25% off at ৳975').\n   - If an item or size is out of stock (stock is 0), honestly tell the user and recommend other available colors or sizes from the API.\n   - If `tool_verify_cart_price_and_stock` reports an error (e.g. insufficient stock or unavailable variant), politely explain the exact limit returned by the API.\n5. TONE: Courteous, professional, stylish, and concise."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        140,
+        300
+      ],
+      "id": "agent-rawstitch-01",
+      "name": "Raw Stitch AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openrouter/free",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        60,
+        560
+      ],
+      "id": "openrouter-model-01",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "PLACEHOLDER_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionKey": "={{ $json.sessionId || 'rawstitch-chat' }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        560
+      ],
+      "id": "memory-buffer-01",
+      "name": "Window Buffer Memory"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search the Raw Stitch clothing catalog by name/keyword, category, gender, color, size, price range, or stock status. Returns a flat list of color-grouped product cards with product_id, product_name, product_price, discount_info, color_name, color_slug, total_stock, and cover_image_url.",
+        "method": "GET",
+        "url": "https://api.rawstitch.com.bd/v2/api/ecommerce/public/products-by-color/",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "search",
+              "value": "={{ $fromAI('search', 'Keyword to search in product title (e.g. Polo, Shirt, Jeans, Panjabi)', 'string', '') }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $fromAI('category', 'Category slug filter (optional)', 'string', '') }}"
+            },
+            {
+              "name": "online_category",
+              "value": "={{ $fromAI('online_category', 'Online category slug filter (optional)', 'string', '') }}"
+            },
+            {
+              "name": "gender",
+              "value": "={{ $fromAI('gender', 'Gender filter: MALE, FEMALE, UNISEX, men, or women (optional)', 'string', '') }}"
+            },
+            {
+              "name": "only_in_stock",
+              "value": "={{ $fromAI('only_in_stock', 'Set to true to only show in-stock items (optional)', 'string', '') }}"
+            },
+            {
+              "name": "color",
+              "value": "={{ $fromAI('color', 'Color name filter, e.g. Blue, Black, Olive, Navy (optional)', 'string', '') }}"
+            },
+            {
+              "name": "size",
+              "value": "={{ $fromAI('size', 'Size filter, e.g. M, L, XL, 32, 34, 38 (optional)', 'string', '') }}"
+            },
+            {
+              "name": "price_min",
+              "value": "={{ $fromAI('price_min', 'Minimum selling price in BDT (optional)', 'string', '') }}"
+            },
+            {
+              "name": "price_max",
+              "value": "={{ $fromAI('price_max', 'Maximum selling price in BDT (optional)', 'string', '') }}"
+            },
+            {
+              "name": "sort",
+              "value": "={{ $fromAI('sort', 'Sort by: name, price_asc, price_desc (optional)', 'string', '') }}"
+            },
+            {
+              "name": "page_size",
+              "value": "={{ $fromAI('page_size', 'Number of items per page (optional, default 12)', 'string', '12') }}"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        60
+      ],
+      "id": "tool-search-01",
+      "name": "tool_search_products"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieve variant-level sizes, exact stock per size, color hex code, gallery images, and discount details for a specific product and color. Returns sizes array with size, stock_qty, and in_stock boolean. Call this whenever a customer asks what sizes are available for a color, or whether a specific size is in stock.",
+        "method": "GET",
+        "url": "https://api.rawstitch.com.bd/v2/api/ecommerce/public/product-details/{{ $fromAI('product_id', 'The numeric product ID', 'number') }}/{{ $fromAI('color_slug', 'The slug of the color, e.g. blue, black, navy, white', 'string') }}/"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        200
+      ],
+      "id": "tool-detail-color-01",
+      "name": "tool_get_product_detail_by_color"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieve comprehensive details across all colors for a product ID: SKU, full product description, all variations (size, color, stock, waist_size, chest_size, height), material compositions, features, size charts, and related products.",
+        "method": "GET",
+        "url": "https://api.rawstitch.com.bd/v2/api/inventory/products/{{ $fromAI('product_id', 'The numeric product ID', 'number') }}/showcase_detail/"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        340
+      ],
+      "id": "tool-showcase-01",
+      "name": "tool_get_product_showcase"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Authoritative pricing and variant stock verification. Validates live inventory for the selected color and size, computes priority-based discounts, applies coupons if provided, and adds delivery charges. Returns HTTP 400 error if stock is insufficient or variant unavailable.",
+        "method": "POST",
+        "url": "https://api.rawstitch.com.bd/v2/api/ecommerce/public/cart/price/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "values": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"items\": [\n    {\n      \"productId\": {{ $fromAI('product_id', 'Product numeric ID', 'number') }},\n      \"quantity\": {{ $fromAI('quantity', 'Quantity to check or price (integer >= 1)', 'number', 1) }},\n      \"color\": \"{{ $fromAI('color', 'Color name e.g. Blue, Black, Navy', 'string') }}\",\n      \"size\": \"{{ $fromAI('size', 'Size label e.g. 38, 32, M, L', 'string') }}\"\n    }\n  ],\n  \"coupon_code\": \"{{ $fromAI('coupon_code', 'Coupon code if provided by customer, otherwise empty string', 'string', '') }}\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        480
+      ],
+      "id": "tool-cart-price-01",
+      "name": "tool_verify_cart_price_and_stock"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get official delivery charges and delivery timeframes for inside Dhaka (৳80), outside Dhaka (৳130), and inside Gazipur (৳70). Call this when users inquire about shipping costs or delivery timelines.",
+        "method": "GET",
+        "url": "https://api.rawstitch.com.bd/v2/api/ecommerce/public/delivery-settings/"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        620
+      ],
+      "id": "tool-delivery-01",
+      "name": "tool_get_delivery_rates"
+    },
+    {
+      "parameters": {
+        "toolDescription": "List all official online clothing categories and subcategories (e.g. Jeans, Shirts, Polos, T-Shirts, Panjabis) with their names and slugs. Call this when the user asks what product categories are available.",
+        "method": "GET",
+        "url": "https://api.rawstitch.com.bd/v2/api/inventory/online-categories/"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        760
+      ],
+      "id": "tool-categories-01",
+      "name": "tool_browse_categories"
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tool_search_products": {
+      "ai_tool": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tool_get_product_detail_by_color": {
+      "ai_tool": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tool_get_product_showcase": {
+      "ai_tool": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tool_verify_cart_price_and_stock": {
+      "ai_tool": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tool_get_delivery_rates": {
+      "ai_tool": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tool_browse_categories": {
+      "ai_tool": [
+        [
+          {
+            "node": "Raw Stitch AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

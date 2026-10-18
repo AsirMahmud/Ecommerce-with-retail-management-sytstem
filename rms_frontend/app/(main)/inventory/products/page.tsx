@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useDebounce } from "@/hooks/use-debounce";
 import { useInfiniteProducts, useDeleteProduct, useProductStats, useCategories } from "@/hooks/queries/useInventory";
 import { productsApi } from "@/lib/api/inventory";
 import { Button } from "@/components/ui/button";
@@ -103,8 +104,8 @@ export default function ProductsPage() {
 
   // Search and Filter State
   const [searchQuery, setSearchQuery] = useState("");
-  // Debounce search
-  const [debouncedSearch] = useDebounce(searchQuery, 300);
+  // Debounce search with imported custom hook
+  const debouncedSearch = useDebounce(searchQuery, 300);
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -117,13 +118,13 @@ export default function ProductsPage() {
   const { data: categoriesData = [] } = useCategories();
 
   // Build filter params for API calls
-  const filterParams = {
-    search: debouncedSearch,
+  const filterParams = useMemo(() => ({
+    search: debouncedSearch?.trim() ? debouncedSearch.trim() : undefined,
     category: categoryFilter !== "all" ? parseInt(categoryFilter) : undefined,
     is_active: statusFilter === "all" ? undefined : statusFilter === "active",
     stock_status: stockFilter !== "all" ? stockFilter : undefined,
     assign_to_online: onlineFilter === "all" ? undefined : onlineFilter === "online",
-  };
+  }), [debouncedSearch, categoryFilter, statusFilter, stockFilter, onlineFilter]);
 
   // Fetch products with infinite scroll
   const {
@@ -132,6 +133,9 @@ export default function ProductsPage() {
     hasNextPage,
     isFetchingNextPage,
     isLoading,
+    isError,
+    error,
+    refetch,
   } = useInfiniteProducts({
     ...filterParams,
     page_size: 20,
@@ -140,9 +144,12 @@ export default function ProductsPage() {
   // Fetch product statistics from backend
   const { data: statsData, isLoading: isStatsLoading } = useProductStats(filterParams);
 
-  // Flatten pages into a single list of products
-  const products = productsData?.pages.flatMap((page) => page.results) || [];
-  const totalCount = productsData?.pages[0]?.count || 0;
+  // Flatten pages into a single list of products safely
+  const products =
+    productsData?.pages?.flatMap((page: any) =>
+      Array.isArray(page) ? page : Array.isArray(page?.results) ? page.results : []
+    ) || [];
+  const totalCount = productsData?.pages?.[0]?.count ?? products.length;
 
   // Infinite scroll observer
   useEffect(() => {
@@ -167,20 +174,6 @@ export default function ProductsPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const deleteProduct = useDeleteProduct();
-
-  // Helper for debounce
-  function useDebounce<T>(value: T, delay: number): [T] {
-    const [debouncedValue, setDebouncedValue] = useState(value);
-    useEffect(() => {
-      const handler = setTimeout(() => {
-        setDebouncedValue(value);
-      }, delay);
-      return () => {
-        clearTimeout(handler);
-      };
-    }, [value, delay]);
-    return [debouncedValue];
-  }
 
   const handleDeleteProduct = async () => {
     if (!productToDelete) return;
@@ -407,6 +400,25 @@ export default function ProductsPage() {
               <Skeleton key={i} className="h-16 w-full" />
             ))}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError && products.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <Card className="border-red-200 bg-red-50/50 p-8 text-center rounded-2xl">
+            <AlertTriangle className="h-10 w-10 text-red-500 mx-auto mb-3" />
+            <h3 className="text-lg font-bold text-red-900 mb-1">Unable to Load Products</h3>
+            <p className="text-sm text-red-600 mb-4 max-w-md mx-auto">
+              {error?.message || "There was an issue fetching the product catalog. Please verify your connection or retry."}
+            </p>
+            <Button onClick={() => refetch()} className="bg-red-600 hover:bg-red-700 text-white rounded-xl">
+              Retry Loading Products
+            </Button>
+          </Card>
         </div>
       </div>
     );
@@ -899,7 +911,14 @@ export default function ProductsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredProducts.map((product) => {
+                  {filteredProducts.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={9} className="h-32 text-center text-slate-500 font-medium">
+                        No products found matching your criteria.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredProducts.map((product) => {
                     // Get the first image from galleries for display
                     const firstImage = product.galleries?.[0]?.images?.[0];
                     const imageUrl = getImageUrl(firstImage?.image);
@@ -1045,7 +1064,7 @@ export default function ProductsPage() {
                         </TableCell>
                       </TableRow>
                     );
-                  })}
+                  }))}
                 </TableBody>
               </Table>
             </div>

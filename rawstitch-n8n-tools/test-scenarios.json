@@ -1,0 +1,172 @@
+[
+  {
+    "scenario": "1. Product Discovery / Catalog Search",
+    "description": "Customer searches for polo shirts in blue or navy",
+    "payload": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "940473542146750",
+          "changes": [
+            {
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "15552046894",
+                  "phone_number_id": "1324884867382975"
+                },
+                "contacts": [{ "profile": { "name": "Customer" }, "wa_id": "8801816295343" }],
+                "messages": [
+                  {
+                    "from": "8801816295343",
+                    "id": "wamid.TEST_SCENARIO_1",
+                    "timestamp": "1729188801",
+                    "text": { "body": "Do you have any blue polo shirts in stock?" },
+                    "type": "text"
+                  }
+                ]
+              },
+              "field": "messages"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "2. Size and Variant Stock Check",
+    "description": "Customer checks specific jeans size and price",
+    "payload": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "940473542146750",
+          "changes": [
+            {
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "15552046894",
+                  "phone_number_id": "1324884867382975"
+                },
+                "contacts": [{ "profile": { "name": "Customer" }, "wa_id": "8801816295343" }],
+                "messages": [
+                  {
+                    "from": "8801816295343",
+                    "id": "wamid.TEST_SCENARIO_2",
+                    "timestamp": "1729188802",
+                    "text": { "body": "Do you have DENIMFLEXTECH JEANS in Blue size 38?" },
+                    "type": "text"
+                  }
+                ]
+              },
+              "field": "messages"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "3. Checkout & Address Details Gathering",
+    "description": "Customer provides shipping address and asks to buy",
+    "payload": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "940473542146750",
+          "changes": [
+            {
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "15552046894",
+                  "phone_number_id": "1324884867382975"
+                },
+                "contacts": [{ "profile": { "name": "Customer" }, "wa_id": "8801816295343" }],
+                "messages": [
+                  {
+                    "from": "8801816295343",
+                    "id": "wamid.TEST_SCENARIO_3",
+                    "timestamp": "1729188803",
+                    "text": { "body": "I want to purchase 1 pair. My name is Asir Mahmud, House 15, Road 27, Dhanmondi, Dhaka. Delivery area: Inside Dhaka." },
+                    "type": "text"
+                  }
+                ]
+              },
+              "field": "messages"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "4. Order Confirmation Trigger",
+    "description": "Customer confirms order summary with explicit YES",
+    "payload": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "940473542146750",
+          "changes": [
+            {
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "15552046894",
+                  "phone_number_id": "1324884867382975"
+                },
+                "contacts": [{ "profile": { "name": "Customer" }, "wa_id": "8801816295343" }],
+                "messages": [
+                  {
+                    "from": "8801816295343",
+                    "id": "wamid.TEST_SCENARIO_4",
+                    "timestamp": "1729188804",
+                    "text": { "body": "YES CONFIRM" },
+                    "type": "text"
+                  }
+                ]
+              },
+              "field": "messages"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "5. Store Policy / Exchange Inquiry",
+    "description": "Customer asks about return and exchange policies",
+    "payload": {
+      "object": "whatsapp_business_account",
+      "entry": [
+        {
+          "id": "940473542146750",
+          "changes": [
+            {
+              "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {
+                  "display_phone_number": "15552046894",
+                  "phone_number_id": "1324884867382975"
+                },
+                "contacts": [{ "profile": { "name": "Customer" }, "wa_id": "8801816295343" }],
+                "messages": [
+                  {
+                    "from": "8801816295343",
+                    "id": "wamid.TEST_SCENARIO_5",
+                    "timestamp": "1729188805",
+                    "text": { "body": "What is your return and exchange policy? How many days do I have?" },
+                    "type": "text"
+                  }
+                ]
+              },
+              "field": "messages"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

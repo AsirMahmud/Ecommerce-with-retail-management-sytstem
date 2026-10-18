@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.db.models import Sum, Count, F, Q, Max
+from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -290,20 +291,145 @@ class DashboardStatsView(APIView):
 
         # -------------------------------------------------------------
         # 4. HOURLY SALES PROFILE / PEAK TRAFFIC HEATMAP
+        # (All-Time Monthly Average Analysis & Preorder Creation Time Logic)
         # -------------------------------------------------------------
-        hourly_data = {h: {'hour': h, 'label': f"{h:02d}:00", 'total': 0.0, 'orders': 0} for h in range(24)}
-        period_sales_all = Sale.objects.filter(
-            date__gte=period_start,
-            date__lte=period_end,
-            status='completed'
-        ).values('date', 'total')
+        # Initialize 24 hours with 12-hour labels
+        hourly_dict = {}
+        for h in range(24):
+            h12 = 12 if h % 12 == 0 else h % 12
+            ampm = "AM" if h < 12 else "PM"
+            label_12h = f"{h12} {ampm}"
+            
+            next_h = (h + 1) % 24
+            next_h12 = 12 if next_h % 12 == 0 else next_h % 12
+            next_ampm = "AM" if next_h < 12 else "PM"
+            time_window = f"{h12}:00 {ampm} - {next_h12}:00 {next_ampm}"
+            
+            hourly_dict[h] = {
+                'hour': h,
+                'label': label_12h,
+                'label_12h': label_12h,
+                'time_window': time_window,
+                # All-Time Totals
+                'store_all_time_total': 0.0,
+                'store_all_time_orders': 0,
+                'preorder_all_time_total': 0.0,
+                'preorder_all_time_orders': 0,
+                'combined_all_time_total': 0.0,
+                'combined_all_time_orders': 0,
+                # All-Time Monthly Averages
+                'store_monthly_avg_total': 0.0,
+                'store_monthly_avg_orders': 0.0,
+                'preorder_monthly_avg_total': 0.0,
+                'preorder_monthly_avg_orders': 0.0,
+                'combined_monthly_avg_total': 0.0,
+                'combined_monthly_avg_orders': 0.0,
+                # Period Totals (for selected dashboard period)
+                'period_store_total': 0.0,
+                'period_store_orders': 0,
+                'period_preorder_total': 0.0,
+                'period_preorder_orders': 0,
+                'period_combined_total': 0.0,
+                'period_combined_orders': 0,
+                # Default fields for backward compatibility (set to all-time monthly averages)
+                'total': 0.0,
+                'orders': 0.0,
+            }
 
-        for s in period_sales_all:
-            h = s['date'].astimezone(BUSINESS_TIMEZONE).hour
-            hourly_data[h]['total'] += float(s['total'] or 0)
-            hourly_data[h]['orders'] += 1
+        # 1. Fetch all-time completed in-store POS sales
+        all_sales_qs = list(Sale.objects.filter(status='completed').values('date', 'total'))
+        sales_active_months = set()
+        for s in all_sales_qs:
+            dt_local = s['date'].astimezone(BUSINESS_TIMEZONE)
+            sales_active_months.add((dt_local.year, dt_local.month))
+            h = dt_local.hour
+            val = float(s['total'] or 0)
+            hourly_dict[h]['store_all_time_total'] += val
+            hourly_dict[h]['store_all_time_orders'] += 1
+            if period_start <= s['date'] <= period_end:
+                hourly_dict[h]['period_store_total'] += val
+                hourly_dict[h]['period_store_orders'] += 1
 
-        hourly_sales = list(hourly_data.values())
+        # 2. Fetch all-time online preorders (using preorder created_at timestamp!)
+        all_preorders_qs = list(OnlinePreorder.objects.values('created_at', 'total_amount'))
+        preorder_active_months = set()
+        for p in all_preorders_qs:
+            dt_local = p['created_at'].astimezone(BUSINESS_TIMEZONE)
+            preorder_active_months.add((dt_local.year, dt_local.month))
+            h = dt_local.hour
+            val = float(p['total_amount'] or 0)
+            hourly_dict[h]['preorder_all_time_total'] += val
+            hourly_dict[h]['preorder_all_time_orders'] += 1
+            if period_start <= p['created_at'] <= period_end:
+                hourly_dict[h]['period_preorder_total'] += val
+                hourly_dict[h]['period_preorder_orders'] += 1
+
+        # Normalization factor for monthly averages
+        sales_months_count = max(1, len(sales_active_months))
+        preorder_months_count = max(1, len(preorder_active_months))
+        combined_months_count = max(1, len(sales_active_months | preorder_active_months))
+
+        for h in range(24):
+            item = hourly_dict[h]
+            # Combined all-time totals
+            item['store_all_time_total'] = round(item['store_all_time_total'], 2)
+            item['preorder_all_time_total'] = round(item['preorder_all_time_total'], 2)
+            item['combined_all_time_total'] = round(item['store_all_time_total'] + item['preorder_all_time_total'], 2)
+            item['combined_all_time_orders'] = item['store_all_time_orders'] + item['preorder_all_time_orders']
+            
+            # Period totals
+            item['period_store_total'] = round(item['period_store_total'], 2)
+            item['period_preorder_total'] = round(item['period_preorder_total'], 2)
+            item['period_combined_total'] = round(item['period_store_total'] + item['period_preorder_total'], 2)
+            item['period_combined_orders'] = item['period_store_orders'] + item['period_preorder_orders']
+
+            # All-time Monthly averages
+            item['store_monthly_avg_total'] = round(item['store_all_time_total'] / sales_months_count, 2)
+            item['store_monthly_avg_orders'] = round(item['store_all_time_orders'] / sales_months_count, 1)
+            
+            item['preorder_monthly_avg_total'] = round(item['preorder_all_time_total'] / preorder_months_count, 2)
+            item['preorder_monthly_avg_orders'] = round(item['preorder_all_time_orders'] / preorder_months_count, 1)
+            
+            item['combined_monthly_avg_total'] = round(item['store_monthly_avg_total'] + item['preorder_monthly_avg_total'], 2)
+            item['combined_monthly_avg_orders'] = round(item['store_monthly_avg_orders'] + item['preorder_monthly_avg_orders'], 1)
+
+            # Default top-level total and orders for backward compatibility:
+            # Set to combined monthly average analysis as requested
+            item['total'] = item['combined_monthly_avg_total']
+            item['orders'] = item['combined_monthly_avg_orders']
+
+        hourly_sales = list(hourly_dict.values())
+        
+        # Calculate peak hours for metadata
+        peak_store_hour = max(hourly_sales, key=lambda x: x['store_monthly_avg_total'])
+        peak_preorder_hour = max(hourly_sales, key=lambda x: x['preorder_monthly_avg_total'])
+        peak_combined_hour = max(hourly_sales, key=lambda x: x['combined_monthly_avg_total'])
+        
+        hourly_metadata = {
+            'sales_months_count': sales_months_count,
+            'preorder_months_count': preorder_months_count,
+            'combined_months_count': combined_months_count,
+            'total_sales_records': len(all_sales_qs),
+            'total_preorders_records': len(all_preorders_qs),
+            'peak_store': {
+                'hour': peak_store_hour['hour'],
+                'label': peak_store_hour['label'],
+                'avg_total': peak_store_hour['store_monthly_avg_total'],
+                'avg_orders': peak_store_hour['store_monthly_avg_orders'],
+            },
+            'peak_preorder': {
+                'hour': peak_preorder_hour['hour'],
+                'label': peak_preorder_hour['label'],
+                'avg_total': peak_preorder_hour['preorder_monthly_avg_total'],
+                'avg_orders': peak_preorder_hour['preorder_monthly_avg_orders'],
+            },
+            'peak_combined': {
+                'hour': peak_combined_hour['hour'],
+                'label': peak_combined_hour['label'],
+                'avg_total': peak_combined_hour['combined_monthly_avg_total'],
+                'avg_orders': peak_combined_hour['combined_monthly_avg_orders'],
+            }
+        }
 
         # -------------------------------------------------------------
         # 5. INVENTORY HEALTH & CAPITAL RISK VALUATION
@@ -340,15 +466,35 @@ class DashboardStatsView(APIView):
             total=Sum(F('stock_quantity') * F('cost_price'))
         )['total'] or Decimal('0.00')
 
-        dead_stock_items = [
-            {
+        dead_stock_items = []
+        for p in dead_stock_qs.select_related('category').prefetch_related('galleries__images').order_by('-stock_quantity')[:5]:
+            img_url = None
+            if p.image:
+                try:
+                    img_url = p.image.url
+                except Exception:
+                    pass
+            if not img_url:
+                gal = p.galleries.first()
+                if gal:
+                    first_img = gal.images.first()
+                    if first_img and first_img.image:
+                        try:
+                            img_url = first_img.image.url
+                        except Exception:
+                            pass
+            dead_stock_items.append({
+                'id': p.id,
                 'name': p.name,
+                'sku': p.sku or f"SKU-{p.id}",
+                'category_name': p.category.name if p.category else 'Apparel',
                 'stock': p.stock_quantity,
+                'cost_price': float(p.cost_price or 0),
                 'cost_value': float(p.stock_quantity * (p.cost_price or 0)),
                 'selling_price': float(p.selling_price or 0),
-            }
-            for p in dead_stock_qs.order_by('-stock_quantity')[:5]
-        ]
+                'image': img_url,
+            })
+
 
         inventory_health = {
             'total_stock_units': total_stock_units,
@@ -518,7 +664,7 @@ class DashboardStatsView(APIView):
         total_products = Product.objects.count()
         total_suppliers = Supplier.objects.count()
 
-        # Sales Trend for selected period
+        # Sales Trend for selected period (daily resolution)
         sales_qs = Sale.objects.filter(
             date__gte=period_start,
             date__lte=period_end,
@@ -549,11 +695,61 @@ class DashboardStatsView(APIView):
             for d, data in sorted(sales_by_date.items())
         ]
 
-        # Expense Trend for selected period
+        # All-Time Monthly Sales Trend (Monthly Analysis across entire history)
+        all_time_sales_monthly = Sale.objects.filter(
+            status='completed'
+        ).annotate(
+            month=TruncMonth('date')
+        ).values('month').annotate(
+            total=Sum('total'),
+            profit=Sum('total_profit'),
+            loss=Sum('total_loss')
+        ).order_by('month')
+
+        monthly_sales_trend = []
+        for row in all_time_sales_monthly:
+            m_date = row['month']
+            if m_date:
+                m_local = m_date.astimezone(BUSINESS_TIMEZONE) if hasattr(m_date, 'astimezone') else m_date
+                month_key = m_local.strftime('%Y-%m')
+                month_label = m_local.strftime('%b %Y')
+                monthly_sales_trend.append({
+                    'date__date': month_key,
+                    'month': month_key,
+                    'label': month_label,
+                    'total': float(row['total'] or Decimal('0.00')),
+                    'profit': float(row['profit'] or Decimal('0.00')),
+                    'loss': float(row['loss'] or Decimal('0.00')),
+                })
+
+        # Expense Trend for selected period (daily resolution)
         expense_trend = Expense.objects.filter(
             date__gte=period_start.date(),
-            date__lte=period_end.date()
+            date__lte=period_end.date(),
+            status__in=['APPROVED', 'PAID']
         ).values('date').annotate(amount=Sum('amount')).order_by('date')
+
+        # All-Time Monthly Expense Trend (Monthly Analysis across entire history)
+        all_time_expenses_monthly = Expense.objects.filter(
+            status__in=['APPROVED', 'PAID']
+        ).annotate(
+            month=TruncMonth('date')
+        ).values('month').annotate(
+            amount=Sum('amount')
+        ).order_by('month')
+
+        monthly_expense_trend = []
+        for row in all_time_expenses_monthly:
+            m_date = row['month']
+            if m_date:
+                month_key = m_date.strftime('%Y-%m') if hasattr(m_date, 'strftime') else str(m_date)
+                month_label = m_date.strftime('%b %Y') if hasattr(m_date, 'strftime') else str(m_date)
+                monthly_expense_trend.append({
+                    'date': month_key,
+                    'month': month_key,
+                    'label': month_label,
+                    'amount': float(row['amount'] or Decimal('0.00')),
+                })
 
         # Top products for selected period
         top_products = SaleItem.objects.filter(
@@ -566,19 +762,61 @@ class DashboardStatsView(APIView):
             total_profit=Sum('profit')
         ).order_by('-total_sales')[:6]
 
-        # Expense categories for selected period
-        expense_categories = ExpenseCategory.objects.filter(
-            expenses__date__gte=period_start.date(),
-            expenses__date__lte=period_end.date()
+        # Monthly Expense Categories (Current Month Breakdown)
+        monthly_expense_categories = list(ExpenseCategory.objects.filter(
+            expenses__date__gte=start_of_month_date,
+            expenses__date__lte=today,
+            expenses__status__in=['APPROVED', 'PAID']
         ).annotate(
             amount=Sum('expenses__amount')
-        ).values('name', 'amount').order_by('-amount')
+        ).filter(amount__gt=0).values('name', 'amount').order_by('-amount'))
+
+        # All-Time Expense Categories
+        all_time_expense_categories = list(ExpenseCategory.objects.filter(
+            expenses__status__in=['APPROVED', 'PAID']
+        ).annotate(
+            amount=Sum('expenses__amount')
+        ).filter(amount__gt=0).values('name', 'amount').order_by('-amount')[:8])
+
+        # If period is 'today', 'yesterday' or 'this_month', use monthly analysis so donut chart is rich and informative
+        if period in ['today', 'yesterday', 'this_month'] and monthly_expense_categories:
+            expense_categories = monthly_expense_categories
+        else:
+            expense_categories = list(ExpenseCategory.objects.filter(
+                expenses__date__gte=period_start.date(),
+                expenses__date__lte=period_end.date(),
+                expenses__status__in=['APPROVED', 'PAID']
+            ).annotate(
+                amount=Sum('expenses__amount')
+            ).filter(amount__gt=0).values('name', 'amount').order_by('-amount'))
+            if not expense_categories:
+                expense_categories = monthly_expense_categories or all_time_expense_categories
 
         low_stock_items = Product.objects.filter(
             Q(stock_quantity__lte=F('minimum_stock'))
         ).values('name', 'stock_quantity', 'minimum_stock')[:6]
 
-        recent_suppliers = Supplier.objects.filter(is_active=True)[:6]
+        # All-Time Active Suppliers with contact details and inventory values
+        all_active_suppliers = []
+        for sup in Supplier.objects.filter(is_active=True).order_by('-created_at'):
+            prod_qs = Product.objects.filter(supplier=sup)
+            p_count = prod_qs.count()
+            p_val = prod_qs.aggregate(
+                total_val=Sum(F('cost_price') * F('stock_quantity'))
+            )['total_val'] or Decimal('0.00')
+            sup_name = sup.company_name or sup.contact_person or "Supplier Partner"
+            all_active_suppliers.append({
+                'id': sup.id,
+                'name': sup_name,
+                'company_name': sup.company_name or "",
+                'contact_person': sup.contact_person or "",
+                'phone': sup.phone or "",
+                'email': sup.email or "",
+                'address': sup.address or "",
+                'products_count': p_count,
+                'total_value': float(p_val),
+                'is_active': sup.is_active,
+            })
         
         return Response({
             # New Advanced Analytics Payload
@@ -592,6 +830,7 @@ class DashboardStatsView(APIView):
             'channel_breakdown': channel_breakdown,
             'payment_methods': payment_methods,
             'hourly_sales': hourly_sales,
+            'hourly_metadata': hourly_metadata,
             'inventory_health': inventory_health,
             'courier_performance': courier_performance,
             'customer_insights': customer_insights,
@@ -624,7 +863,9 @@ class DashboardStatsView(APIView):
                 'status_breakdown': all_status_breakdown,
             },
             'sales_trend': list(sales_trend),
+            'monthly_sales_trend': monthly_sales_trend,
             'expense_trend': list(expense_trend),
+            'monthly_expense_trend': monthly_expense_trend,
             'top_products': [
                 {
                     'name': product['product__name'],
@@ -634,15 +875,11 @@ class DashboardStatsView(APIView):
                 } for product in top_products
             ],
             'expense_categories': list(expense_categories),
+            'monthly_expense_categories': monthly_expense_categories,
+            'all_time_expense_categories': all_time_expense_categories,
             'low_stock_items': list(low_stock_items),
-            'recent_suppliers': [
-                {
-                    'name': supplier.company_name,
-                    'phone': supplier.phone,
-                    'email': supplier.email,
-                    'address': supplier.address
-                } for supplier in recent_suppliers
-            ]
+            'recent_suppliers': all_active_suppliers,
+            'active_suppliers': all_active_suppliers,
         })
 
 

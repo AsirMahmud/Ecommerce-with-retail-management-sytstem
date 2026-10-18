@@ -1,0 +1,39 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "940473542146750",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15552046894",
+              "phone_number_id": "1324884867382975"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Customer"
+                },
+                "wa_id": "8801816295343"
+              }
+            ],
+            "messages": [
+              {
+                "from": "8801816295343",
+                "id": "wamid.HBgM01816295343_TEST_MSG_001",
+                "timestamp": "1729188800",
+                "text": {
+                  "body": "Hi Raw Stitch! Do you have blue polo shirts in size L in stock?"
+                },
+                "type": "text"
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

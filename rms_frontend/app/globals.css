@@ -39,6 +39,35 @@ body {
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
   }
+  
+  /* Luminous AI Progress Bar Animations */
+  .animate-indeterminate {
+    animation: indeterminate-bar 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .animate-shimmer-sweep {
+    animation: shimmer-sweep 2s ease-in-out infinite;
+  }
+}
+
+@keyframes indeterminate-bar {
+  0% {
+    transform: translateX(-120%);
+  }
+  50% {
+    transform: translateX(120%);
+  }
+  100% {
+    transform: translateX(360%);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
 }
 
 /* Mobile-specific optimizations */

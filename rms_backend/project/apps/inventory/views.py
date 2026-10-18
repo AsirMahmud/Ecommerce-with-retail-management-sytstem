@@ -114,6 +114,18 @@ class ProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = Product.objects.all()
+        if self.action in ['list', 'retrieve']:
+            queryset = queryset.select_related(
+                'category', 'category__parent', 'supplier'
+            ).prefetch_related(
+                'online_categories',
+                'ecommerce_statuses',
+                'variations',
+                'galleries__images',
+                'material_compositions',
+                'who_is_this_for',
+                'features'
+            )
         search = self.request.query_params.get('search', None)
         category = self.request.query_params.get('category', None)
         online_categories = self.request.query_params.getlist('online_category')

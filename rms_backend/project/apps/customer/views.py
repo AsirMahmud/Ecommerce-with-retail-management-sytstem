@@ -31,16 +31,16 @@ class CustomerViewSet(viewsets.ModelViewSet):
         # Start with base queryset
         queryset = Customer.objects.all()
         
-        # Apply ranking calculation first
-        queryset = queryset.annotate(
-            total_sales=Sum('sale__total', filter=Q(sale__status='completed'))
-        ).order_by('-total_sales')
-        
-        # Update rankings for all customers
-        for rank, customer in enumerate(queryset, 1):
-            if customer.ranking != rank:
-                customer.ranking = rank
-                customer.save(update_fields=['ranking'])
+        # Apply ranking calculation only when ranking filter is requested to prevent slow disk writes
+        ranking_filter = self.request.query_params.get('ranking_filter', None)
+        if ranking_filter:
+            ranked_qs = queryset.annotate(
+                total_sales=Sum('sale__total', filter=Q(sale__status='completed'))
+            ).order_by('-total_sales')[:100]
+            for rank, customer in enumerate(ranked_qs, 1):
+                if customer.ranking != rank:
+                    customer.ranking = rank
+                    customer.save(update_fields=['ranking'])
         
         # Start fresh queryset for filtering
         queryset = Customer.objects.all()

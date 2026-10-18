@@ -18,6 +18,10 @@ import { AppFooter } from "@/components/app-footer";
 
 const inter = Inter({ subsets: ["latin"] });
 
+import { AICopilotProvider } from "@/contexts/ai-copilot-context";
+import { AICopilotDrawer } from "@/components/ai/ai-copilot-drawer";
+import { AICopilotTrigger } from "@/components/ai/ai-copilot-trigger";
+
 export default function MainLayout({
   children,
 }: Readonly<{
@@ -28,20 +32,24 @@ export default function MainLayout({
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
         <LanguageProvider>
           <BismillahProvider>
-            <div className="flex flex-col md:flex-row min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 w-full max-w-full overflow-x-hidden">
-            <SideNav />
-            <div className="flex-1 min-w-0 w-full max-w-full md:ml-[270px] flex flex-col min-h-screen">
-              <UpperNav />
-              <BismillahLogo />
-              <main className="flex-1 p-3 sm:p-5 md:p-6 min-w-0 w-full max-w-full">
-                {children}
-              </main>
-              <AppFooter />
-              <Toaster />
-              <SonnerToaster position="top-right" richColors />
-            </div>
-          </div>
-        </BismillahProvider>
+            <AICopilotProvider>
+              <div className="flex flex-col md:flex-row min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 w-full max-w-full overflow-x-hidden">
+                <SideNav />
+                <div className="flex-1 min-w-0 w-full max-w-full md:ml-[270px] flex flex-col min-h-screen">
+                  <UpperNav />
+                  <BismillahLogo />
+                  <main className="flex-1 p-3 sm:p-5 md:p-6 min-w-0 w-full max-w-full">
+                    {children}
+                  </main>
+                  <AppFooter />
+                  <Toaster />
+                  <SonnerToaster position="top-right" richColors />
+                  <AICopilotDrawer />
+                  <AICopilotTrigger />
+                </div>
+              </div>
+            </AICopilotProvider>
+          </BismillahProvider>
         </LanguageProvider>
       </ThemeProvider>
     </TaskProvider>

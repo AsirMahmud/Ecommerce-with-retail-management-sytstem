@@ -123,6 +123,9 @@ function DashboardContent() {
   const t = useTranslations();
   const [isClient, setIsClient] = useState(false);
   const [widgetConfig, setWidgetConfig] = useState<DashboardWidgetConfig>(DEFAULT_WIDGET_CONFIG);
+  const [salesTrendView, setSalesTrendView] = useState<"monthly" | "daily">("monthly");
+  const [expenseTrendView, setExpenseTrendView] = useState<"monthly" | "daily">("monthly");
+  const [expenseDistView, setExpenseDistView] = useState<"month" | "all">("month");
 
   // Prevent hydration issues and load widget config
   useEffect(() => {
@@ -200,6 +203,7 @@ function DashboardContent() {
     channel_breakdown: stats.channel_breakdown || [],
     payment_methods: stats.payment_methods || [],
     hourly_sales: stats.hourly_sales || [],
+    hourly_metadata: stats.hourly_metadata,
     inventory_health: stats.inventory_health,
     courier_performance: stats.courier_performance,
     customer_insights: stats.customer_insights,
@@ -260,21 +264,46 @@ function DashboardContent() {
       },
     },
     sales_trend: Array.isArray(stats.sales_trend) ? stats.sales_trend : [],
+    monthly_sales_trend: Array.isArray(stats.monthly_sales_trend) ? stats.monthly_sales_trend : [],
     expense_trend: Array.isArray(stats.expense_trend) ? stats.expense_trend : [],
+    monthly_expense_trend: Array.isArray(stats.monthly_expense_trend) ? stats.monthly_expense_trend : [],
     top_products: Array.isArray(stats.top_products) ? stats.top_products : [],
     expense_categories: Array.isArray(stats.expense_categories)
       ? stats.expense_categories.filter((cat) => cat.amount !== null)
+      : [],
+    monthly_expense_categories: Array.isArray(stats.monthly_expense_categories)
+      ? stats.monthly_expense_categories.filter((cat) => cat.amount !== null)
+      : [],
+    all_time_expense_categories: Array.isArray(stats.all_time_expense_categories)
+      ? stats.all_time_expense_categories.filter((cat) => cat.amount !== null)
       : [],
     low_stock_items: Array.isArray(stats.low_stock_items) ? stats.low_stock_items : [],
     recent_suppliers: Array.isArray(stats.recent_suppliers) ? stats.recent_suppliers : [],
   };
 
-  // Calculate expense categories total
-  const topCategories = safeStats.expense_categories.slice(0, 6);
+  // Active expense categories based on view selection (Monthly vs All-Time)
+  const activeCategoriesList =
+    expenseDistView === "all"
+      ? (safeStats.all_time_expense_categories.length > 0 ? safeStats.all_time_expense_categories : safeStats.expense_categories)
+      : (safeStats.monthly_expense_categories.length > 0 ? safeStats.monthly_expense_categories : safeStats.expense_categories);
+
+  const topCategories = activeCategoriesList.slice(0, 6);
   const totalCategoryExpenses = topCategories.reduce(
     (sum, cat) => sum + (Number(cat.amount) || 0),
     0
   );
+
+  // Active sales trend data (All-Time Monthly vs Period Daily)
+  const activeSalesTrendData =
+    salesTrendView === "monthly" && safeStats.monthly_sales_trend.length > 0
+      ? safeStats.monthly_sales_trend
+      : safeStats.sales_trend;
+
+  // Active expense trend data (All-Time Monthly vs Period Daily)
+  const activeExpenseTrendData =
+    expenseTrendView === "monthly" && safeStats.monthly_expense_trend.length > 0
+      ? safeStats.monthly_expense_trend
+      : safeStats.expense_trend;
 
   return (
     <motion.div
@@ -698,28 +727,54 @@ function DashboardContent() {
             className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6"
             variants={item}
           >
-            {/* Sales Trend (Gradient Bar Chart) */}
+            {/* Sales Trend (Gradient Bar Chart - All-Time Monthly or Period Daily) */}
             <Card className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden">
               <CardHeader className="bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 p-4 sm:p-5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div>
                     <CardTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
                       {t("dashboard.sales_trend")}
                     </CardTitle>
                     <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-                      {t("dashboard.sales_trend_subtitle")}
+                      {salesTrendView === "monthly" ? t("dashboard.sales_trend_subtitle") : "Daily sales revenue performance for selected period"}
                     </CardDescription>
                   </div>
-                  <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                    <Calendar className="h-4.5 w-4.5" />
+                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setSalesTrendView("monthly")}
+                        className={`px-2.5 py-1 rounded-md transition-all ${
+                          salesTrendView === "monthly"
+                            ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        All-Time Monthly
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSalesTrendView("daily")}
+                        className={`px-2.5 py-1 rounded-md transition-all ${
+                          salesTrendView === "daily"
+                            ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        Period Daily
+                      </button>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                      <Calendar className="h-4.5 w-4.5" />
+                    </div>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="p-4 sm:p-6">
                 <div className="h-[260px] sm:h-[300px]">
-                  {safeStats.sales_trend.length > 0 ? (
+                  {activeSalesTrendData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={safeStats.sales_trend} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                      <BarChart data={activeSalesTrendData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
                         <defs>
                           <linearGradient id="salesBarGradient" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="#4F46E5" stopOpacity={0.95} />
@@ -728,13 +783,15 @@ function DashboardContent() {
                         </defs>
                         <CartesianGrid strokeDasharray="4 4" stroke="#334155" opacity={0.3} vertical={false} />
                         <XAxis
-                          dataKey="date__date"
+                          dataKey={salesTrendView === "monthly" ? "label" : "date__date"}
                           stroke="#94a3b8"
                           fontSize={11}
                           tickLine={false}
                           axisLine={false}
                           tickFormatter={(value) =>
-                            value
+                            salesTrendView === "monthly"
+                              ? value
+                              : value
                               ? new Date(value).toLocaleDateString("en-US", {
                                   month: "short",
                                   day: "numeric",
@@ -752,7 +809,7 @@ function DashboardContent() {
                         <Tooltip content={<CustomChartTooltip isCurrency={true} />} />
                         <Bar
                           dataKey="total"
-                          name="Daily Sales"
+                          name={salesTrendView === "monthly" ? "Monthly Sales" : "Daily Sales"}
                           fill="url(#salesBarGradient)"
                           radius={[6, 6, 0, 0]}
                           maxBarSize={40}
@@ -768,28 +825,54 @@ function DashboardContent() {
               </CardContent>
             </Card>
 
-            {/* Expense Trend (Modern Smooth Area Chart) */}
+            {/* Expense Trend (Modern Smooth Area Chart - All-Time Monthly or Period Daily) */}
             <Card className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden">
               <CardHeader className="bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 p-4 sm:p-5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div>
                     <CardTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
                       {t("dashboard.expense_trend")}
                     </CardTitle>
                     <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-                      {t("dashboard.expense_trend_subtitle")}
+                      {expenseTrendView === "monthly" ? t("dashboard.expense_trend_subtitle") : "Daily expense cash outflow trajectory for selected period"}
                     </CardDescription>
                   </div>
-                  <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-100 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400">
-                    <TrendingDown className="h-4.5 w-4.5" />
+                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setExpenseTrendView("monthly")}
+                        className={`px-2.5 py-1 rounded-md transition-all ${
+                          expenseTrendView === "monthly"
+                            ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        All-Time Monthly
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpenseTrendView("daily")}
+                        className={`px-2.5 py-1 rounded-md transition-all ${
+                          expenseTrendView === "daily"
+                            ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs font-semibold"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        Period Daily
+                      </button>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-100 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400">
+                      <TrendingDown className="h-4.5 w-4.5" />
+                    </div>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="p-4 sm:p-6">
                 <div className="h-[260px] sm:h-[300px]">
-                  {safeStats.expense_trend.length > 0 ? (
+                  {activeExpenseTrendData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={safeStats.expense_trend} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                      <AreaChart data={activeExpenseTrendData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
                         <defs>
                           <linearGradient id="expenseAreaGradient" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="#F43F5E" stopOpacity={0.35} />
@@ -798,13 +881,15 @@ function DashboardContent() {
                         </defs>
                         <CartesianGrid strokeDasharray="4 4" stroke="#334155" opacity={0.3} vertical={false} />
                         <XAxis
-                          dataKey="date"
+                          dataKey={expenseTrendView === "monthly" ? "label" : "date"}
                           stroke="#94a3b8"
                           fontSize={11}
                           tickLine={false}
                           axisLine={false}
                           tickFormatter={(value) =>
-                            value
+                            expenseTrendView === "monthly"
+                              ? value
+                              : value
                               ? new Date(value).toLocaleDateString("en-US", {
                                   month: "short",
                                   day: "numeric",
@@ -823,7 +908,7 @@ function DashboardContent() {
                         <Area
                           type="monotone"
                           dataKey="amount"
-                          name="Daily Expense"
+                          name={expenseTrendView === "monthly" ? "Monthly Expense" : "Daily Expense"}
                           stroke="#F43F5E"
                           strokeWidth={2.5}
                           fill="url(#expenseAreaGradient)"
@@ -917,17 +1002,43 @@ function DashboardContent() {
             {widgetConfig.expenseDonut && (
               <Card className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden">
                 <CardHeader className="bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 p-4 sm:p-5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div>
                       <CardTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
                         {t("dashboard.expense_distribution")}
                       </CardTitle>
                       <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-                        {t("dashboard.expense_dist_subtitle")}
+                        {expenseDistView === "all" ? "All-time breakdown by spending categories" : t("dashboard.expense_dist_subtitle")}
                       </CardDescription>
                     </div>
-                    <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-100 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-400">
-                      <Layers className="h-4.5 w-4.5" />
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                      <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px] font-medium">
+                        <button
+                          type="button"
+                          onClick={() => setExpenseDistView("month")}
+                          className={`px-2.5 py-1 rounded-md transition-all ${
+                            expenseDistView === "month"
+                              ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-2xs font-semibold"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          This Month
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExpenseDistView("all")}
+                          className={`px-2.5 py-1 rounded-md transition-all ${
+                            expenseDistView === "all"
+                              ? "bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 shadow-2xs font-semibold"
+                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          All-Time
+                        </button>
+                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-100 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-400">
+                        <Layers className="h-4.5 w-4.5" />
+                      </div>
                     </div>
                   </div>
                 </CardHeader>
@@ -962,7 +1073,7 @@ function DashboardContent() {
                         {/* Centered Donut Summary */}
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
                           <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                            Top Categories
+                            {expenseDistView === "all" ? "All-Time Spending" : "Monthly Spending"}
                           </span>
                           <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
                             {formatCurrency(totalCategoryExpenses)}
@@ -1072,9 +1183,14 @@ function DashboardContent() {
               <CardHeader className="bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 p-4 sm:p-5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <CardTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
-                      {t("dashboard.active_suppliers")}
-                    </CardTitle>
+                    <div className="flex items-center gap-2">
+                      <CardTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
+                        {t("dashboard.active_suppliers")}
+                      </CardTitle>
+                      <Badge variant="outline" className="text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-800">
+                        All-Time Partners
+                      </Badge>
+                    </div>
                     <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
                       {t("dashboard.active_suppliers_subtitle")}
                     </CardDescription>
@@ -1093,21 +1209,48 @@ function DashboardContent() {
                     safeStats.recent_suppliers.map((supplier, index) => (
                       <div
                         key={index}
-                        className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700 hover:shadow-sm transition-all space-y-2.5"
+                        className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700 hover:shadow-sm transition-all space-y-3"
                       >
-                        <div className="flex items-center space-x-3">
-                          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 font-bold text-xs uppercase">
-                            {supplier.name?.charAt(0) || "S"}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center space-x-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-500 text-white flex items-center justify-center shrink-0 font-bold text-sm uppercase shadow-sm">
+                              {supplier.name?.charAt(0) || "S"}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate" title={supplier.name}>
+                                {supplier.name}
+                              </p>
+                              {supplier.contact_person && supplier.contact_person !== supplier.name && (
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  Contact: {supplier.contact_person}
+                                </p>
+                              )}
+                              <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-mono truncate">
+                                {supplier.phone || "No phone"}
+                              </p>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
-                              {supplier.name}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono">
-                              {supplier.phone || "No phone"}
-                            </p>
+                          <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/60 dark:border-emerald-800 px-2 py-0.5 rounded-full shrink-0">
+                            Active
+                          </span>
+                        </div>
+
+                        {/* All-time inventory metrics */}
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
+                          <div className="bg-white dark:bg-slate-800/80 p-1.5 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                            <span className="block text-[10px] font-medium text-slate-400 uppercase">Products</span>
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                              {supplier.products_count ?? 0}
+                            </span>
+                          </div>
+                          <div className="bg-white dark:bg-slate-800/80 p-1.5 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                            <span className="block text-[10px] font-medium text-slate-400 uppercase">Stock Value</span>
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                              {formatCurrency(supplier.total_value ?? 0)}
+                            </span>
                           </div>
                         </div>
+
                         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
                           <p className="truncate"><span className="font-medium text-slate-700 dark:text-slate-300">Email:</span> {supplier.email || "N/A"}</p>
                           <p className="truncate"><span className="font-medium text-slate-700 dark:text-slate-300">Address:</span> {supplier.address || "N/A"}</p>
@@ -1171,7 +1314,10 @@ function DashboardContent() {
         {/* 2. Peak Hours & Store Traffic Heatmap Widget */}
         {widgetConfig.hourlyHeatmap && (
           <motion.div variants={item}>
-            <HourlySalesWidget hourlySales={safeStats.hourly_sales} />
+            <HourlySalesWidget
+              hourlySales={safeStats.hourly_sales}
+              metadata={safeStats.hourly_metadata}
+            />
           </motion.div>
         )}
 

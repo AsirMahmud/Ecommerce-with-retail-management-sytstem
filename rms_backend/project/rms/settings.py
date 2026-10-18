@@ -92,6 +92,7 @@ INSTALLED_APPS = [
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
+        'apps.authentication.internal_auth.InternalServiceAuthentication',
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
@@ -101,6 +102,9 @@ REST_FRAMEWORK = {
         'django_filters.rest_framework.DjangoFilterBackend',
     ),
 }
+
+INTERNAL_SERVICE_KEY = os.getenv('INTERNAL_SERVICE_KEY', 'torongo-rms-internal-service-secret-2026-key')
+
 
 # JWT Settings
 SIMPLE_JWT = {

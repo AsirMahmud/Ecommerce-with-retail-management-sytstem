@@ -60,8 +60,52 @@ export interface PaymentMethodItem {
 export interface HourlySalesItem {
     hour: number;
     label: string;
+    label_12h?: string;
+    time_window?: string;
     total: number;
     orders: number;
+    
+    // All-time totals
+    store_all_time_total?: number;
+    store_all_time_orders?: number;
+    preorder_all_time_total?: number;
+    preorder_all_time_orders?: number;
+    combined_all_time_total?: number;
+    combined_all_time_orders?: number;
+
+    // All-time monthly averages
+    store_monthly_avg_total?: number;
+    store_monthly_avg_orders?: number;
+    preorder_monthly_avg_total?: number;
+    preorder_monthly_avg_orders?: number;
+    combined_monthly_avg_total?: number;
+    combined_monthly_avg_orders?: number;
+
+    // Period totals
+    period_store_total?: number;
+    period_store_orders?: number;
+    period_preorder_total?: number;
+    period_preorder_orders?: number;
+    period_combined_total?: number;
+    period_combined_orders?: number;
+}
+
+export interface HourlyPeakInfo {
+    hour: number;
+    label: string;
+    avg_total: number;
+    avg_orders: number;
+}
+
+export interface HourlyMetadata {
+    sales_months_count: number;
+    preorder_months_count: number;
+    combined_months_count: number;
+    total_sales_records: number;
+    total_preorders_records: number;
+    peak_store: HourlyPeakInfo;
+    peak_preorder: HourlyPeakInfo;
+    peak_combined: HourlyPeakInfo;
 }
 
 export interface DeadStockSample {
@@ -122,6 +166,7 @@ export interface DashboardStats {
     channel_breakdown?: ChannelBreakdownItem[];
     payment_methods?: PaymentMethodItem[];
     hourly_sales?: HourlySalesItem[];
+    hourly_metadata?: HourlyMetadata;
     inventory_health?: InventoryHealth;
     courier_performance?: CourierPerformance;
     customer_insights?: CustomerInsights;
@@ -159,8 +204,22 @@ export interface DashboardStats {
         profit?: number;
         loss?: number;
     }>;
+    monthly_sales_trend?: Array<{
+        date__date: string;
+        month: string;
+        label: string;
+        total: number;
+        profit?: number;
+        loss?: number;
+    }>;
     expense_trend: Array<{
         date: string;
+        amount: number;
+    }>;
+    monthly_expense_trend?: Array<{
+        date: string;
+        month: string;
+        label: string;
         amount: number;
     }>;
     top_products: Array<{
@@ -173,15 +232,41 @@ export interface DashboardStats {
         name: string;
         amount: number;
     }>;
+    monthly_expense_categories?: Array<{
+        name: string;
+        amount: number;
+    }>;
+    all_time_expense_categories?: Array<{
+        name: string;
+        amount: number;
+    }>;
     low_stock_items: Array<{
         name: string;
         stock_quantity: number;
         minimum_stock: number;
     }>;
     recent_suppliers: Array<{
+        id?: number;
         name: string;
+        company_name?: string;
+        contact_person?: string;
         phone: string;
         email: string;
         address: string;
+        products_count?: number;
+        total_value?: number;
+        is_active?: boolean;
+    }>;
+    active_suppliers?: Array<{
+        id?: number;
+        name: string;
+        company_name?: string;
+        contact_person?: string;
+        phone: string;
+        email: string;
+        address: string;
+        products_count?: number;
+        total_value?: number;
+        is_active?: boolean;
     }>;
 }

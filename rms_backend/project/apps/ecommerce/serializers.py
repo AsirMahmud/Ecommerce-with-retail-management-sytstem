@@ -189,13 +189,31 @@ class DiscountSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
 
+from apps.inventory.models import Product, Category, OnlineCategory
+
+class DiscountProductSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Product
+        fields = ['id', 'name', 'sku', 'image']
+
+class DiscountCategorySummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ['id', 'name']
+
+class DiscountOnlineCategorySummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OnlineCategory
+        fields = ['id', 'name']
+
+
 class DiscountListSerializer(serializers.ModelSerializer):
     """Simplified serializer for listing discounts"""
     
-    # Include nested serializers for better API response
-    categories_detail = CategorySerializer(source='categories', read_only=True, many=True)
-    online_categories_detail = OnlineCategorySerializer(source='online_categories', read_only=True, many=True)
-    products_detail = ProductSerializer(source='products', read_only=True, many=True)
+    # Include lightweight nested serializers for high-performance listing
+    categories_detail = DiscountCategorySummarySerializer(source='categories', read_only=True, many=True)
+    online_categories_detail = DiscountOnlineCategorySummarySerializer(source='online_categories', read_only=True, many=True)
+    products_detail = DiscountProductSummarySerializer(source='products', read_only=True, many=True)
 
     # Add display fields
     discount_type_display = serializers.SerializerMethodField()

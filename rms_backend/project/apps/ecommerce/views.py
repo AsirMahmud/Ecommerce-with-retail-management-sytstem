@@ -92,7 +92,7 @@ class DiscountViewSet(viewsets.ModelViewSet):
                 Q(description__icontains=search)
             )
         
-        return queryset.order_by('-created_at')
+        return queryset.prefetch_related('categories', 'online_categories', 'products').order_by('-created_at')
     
     @action(detail=False, methods=['get'], permission_classes=[AllowAny])
     def active(self, request):

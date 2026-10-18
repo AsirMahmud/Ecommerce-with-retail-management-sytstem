@@ -42,6 +42,11 @@ class CategorySerializer(serializers.ModelSerializer):
         return ProductVariation.objects.filter(product__category_id__in=all_categories).aggregate(total=Sum('stock'))['total'] or 0
 
     def get_detailed_stats(self, obj):
+        request = self.context.get('request')
+        # Only compute heavy stats when explicitly requested to keep category listing sub-50ms
+        if not self.context.get('include_stats') and (request is None or request.query_params.get('include_stats') != 'true'):
+            return None
+
         from django.db.models import Sum, Max, Min
         from apps.sales.models import SaleItem
         
@@ -87,18 +92,28 @@ class CategorySerializer(serializers.ModelSerializer):
             'potential_profit': total_expected_revenue - total_investment
         }
 
-        # Product details (new)
-        product_details = []
-        for p in products.prefetch_related('variations'):
-            p_size_stats = p.variations.values('size').annotate(total_stock=Sum('stock')).order_by('size')
-            p_color_stats = p.variations.values('color').annotate(total_stock=Sum('stock')).order_by('color')
-            product_details.append({
+        # Product details - Optimized bulk query to prevent N+1 query storms on SQLite
+        variations = ProductVariation.objects.filter(product__in=products).values('product_id', 'size', 'color', 'stock')
+        from collections import defaultdict
+        p_sizes = defaultdict(lambda: defaultdict(int))
+        p_colors = defaultdict(lambda: defaultdict(int))
+        for v in variations:
+            pid = v['product_id']
+            if v.get('size'):
+                p_sizes[pid][v['size']] += v['stock'] or 0
+            if v.get('color'):
+                p_colors[pid][v['color']] += v['stock'] or 0
+
+        product_details = [
+            {
                 'id': p.id,
                 'name': p.name,
                 'total_stock': p.stock_quantity,
-                'size_breakdown': list(p_size_stats),
-                'color_breakdown': list(p_color_stats)
-            })
+                'size_breakdown': [{'size': s, 'total_stock': stk} for s, stk in p_sizes[p.id].items()],
+                'color_breakdown': [{'color': c, 'total_stock': stk} for c, stk in p_colors[p.id].items()]
+            }
+            for p in products
+        ]
             
         return {
             'color_breakdown': list(color_stats),
@@ -125,7 +140,16 @@ class CategorySerializer(serializers.ModelSerializer):
             children = Category.objects.filter(parent=obj)
             if not children.exists():
                 return []
-            return CategorySerializer(children, many=True).data
+            return [
+                {
+                    'id': child.id,
+                    'name': child.name,
+                    'slug': child.slug,
+                    'parent': obj.id,
+                    'product_count': Product.objects.filter(category=child).count()
+                }
+                for child in children
+            ]
         except Exception:
             return []
 
@@ -596,8 +620,10 @@ class ProductSerializer(serializers.ModelSerializer):
         return ", ".join([f"{m.percentige}% {m.title}" for m in materials if m.title])
 
     def _get_active_discount(self, obj):
-        from apps.ecommerce.discount_utils import get_applicable_discount
-        return get_applicable_discount(obj)
+        if not hasattr(obj, '_cached_active_discount'):
+            from apps.ecommerce.discount_utils import get_applicable_discount
+            obj._cached_active_discount = get_applicable_discount(obj)
+        return obj._cached_active_discount
 
     def get_discount_percentage(self, obj):
         discount = self._get_active_discount(obj)
@@ -614,29 +640,44 @@ class ProductSerializer(serializers.ModelSerializer):
             return float(obj.selling_price) - discounted_amount
         return float(obj.selling_price)
 
+    def _get_first_variation(self, obj):
+        if not hasattr(obj, '_cached_first_var'):
+            try:
+                vars_list = list(obj.variations.all())
+                obj._cached_first_var = vars_list[0] if vars_list else None
+            except Exception:
+                obj._cached_first_var = None
+        return obj._cached_first_var
+
     def get_first_variation_color(self, obj):
-        first_variant = obj.variations.first()
+        first_variant = self._get_first_variation(obj)
         return first_variant.color if first_variant else None
 
     def get_first_variation_size(self, obj):
-        first_variant = obj.variations.first()
+        first_variant = self._get_first_variation(obj)
         return first_variant.size if first_variant else None
 
     def get_first_variation_image(self, obj):
-        first_variant = obj.variations.first()
-        if first_variant:
-            gallery = Gallery.objects.filter(product=obj, color=first_variant.color).first()
-            if gallery:
-                primary_img = gallery.images.filter(imageType='PRIMARY').first()
-                if primary_img:
-                    request = self.context.get('request')
-                    if request:
-                        return request.build_absolute_uri(primary_img.image.url)
-                    return primary_img.image.url
+        first_variant = self._get_first_variation(obj)
+        if first_variant and first_variant.color:
+            color_lower = first_variant.color.strip().lower()
+            try:
+                galleries = list(obj.galleries.all())
+                gallery = next((g for g in galleries if g.color and g.color.strip().lower() == color_lower), None)
+                if gallery:
+                    images = list(gallery.images.all())
+                    primary_img = next((img for img in images if getattr(img, 'imageType', '') == 'PRIMARY'), None) or (images[0] if images else None)
+                    if primary_img and primary_img.image:
+                        request = self.context.get('request')
+                        if request:
+                            return request.build_absolute_uri(primary_img.image.url)
+                        return primary_img.image.url
+            except Exception:
+                pass
         return obj.image.url if obj.image else None
 
     def get_first_variation_color_slug(self, obj):
-        first_variant = obj.variations.first()
+        first_variant = self._get_first_variation(obj)
         return slugify(first_variant.color) if first_variant and first_variant.color else None
 
     def get_image_url(self, obj):

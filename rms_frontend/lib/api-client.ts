@@ -1,7 +1,9 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import Cookies from 'js-cookie';
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_BASEURL || 'http://localhost:8000/api';
+export const API_BASE_URL =
+    process.env.NEXT_PUBLIC_BASEURL ||
+    (process.env.NEXT_PUBLIC_API_URL ? `${process.env.NEXT_PUBLIC_API_URL}/api` : 'http://localhost:8000/api');
 
 // Create unified Axios client
 export const apiClient = axios.create({
@@ -63,7 +65,15 @@ apiClient.interceptors.response.use(
             requestUrl.includes('/auth/token/refresh') ||
             requestUrl.includes('/auth/register');
 
-        if (status === 401 && !originalRequest._retry && !isAuthEndpoint) {
+        const isAuthError =
+            (status === 401 ||
+                (status === 403 &&
+                    ((error.response?.data as any)?.code === 'token_not_valid' ||
+                        (error.response?.data as any)?.detail?.includes('credentials')))) &&
+            !originalRequest._retry &&
+            !isAuthEndpoint;
+
+        if (isAuthError) {
             if (isRefreshing) {
                 // Queue the request until the active refresh finishes
                 return new Promise((resolve, reject) => {

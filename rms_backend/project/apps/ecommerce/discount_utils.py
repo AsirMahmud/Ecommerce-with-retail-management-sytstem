@@ -12,6 +12,36 @@ from django.utils import timezone
 from django.db.models import Q
 
 
+import time
+
+_ACTIVE_DISCOUNTS_CACHE = None
+_ACTIVE_DISCOUNTS_CACHE_TIME = 0
+CACHE_TTL = 30  # 30 seconds
+
+def get_cached_active_discounts():
+    global _ACTIVE_DISCOUNTS_CACHE, _ACTIVE_DISCOUNTS_CACHE_TIME
+    now_ts = time.time()
+    if _ACTIVE_DISCOUNTS_CACHE is not None and (now_ts - _ACTIVE_DISCOUNTS_CACHE_TIME < CACHE_TTL):
+        return _ACTIVE_DISCOUNTS_CACHE
+
+    from .models import Discount
+    now = timezone.now()
+    discounts = list(
+        Discount.objects.filter(
+            is_active=True,
+            start_date__lte=now,
+            end_date__gte=now
+        ).prefetch_related('products', 'categories', 'online_categories').order_by('-value')
+    )
+    _ACTIVE_DISCOUNTS_CACHE = discounts
+    _ACTIVE_DISCOUNTS_CACHE_TIME = now_ts
+    return discounts
+
+def invalidate_discount_cache():
+    global _ACTIVE_DISCOUNTS_CACHE
+    _ACTIVE_DISCOUNTS_CACHE = None
+
+
 def get_applicable_discount(product):
     """
     Returns the best applicable discount for a product based on priority:
@@ -25,58 +55,50 @@ def get_applicable_discount(product):
     Returns:
         Discount object or None
     """
-    from .models import Discount
-    
-    now = timezone.now()
-    
-    # Base query for active discounts within date range
-    base_query = Q(
-        is_active=True,
-        start_date__lte=now,
-        end_date__gte=now
-    )
-    
+    if not product:
+        return None
+
+    active_discounts = get_cached_active_discounts()
+    if not active_discounts:
+        return None
+
+    product_id = getattr(product, 'id', None)
+    category_id = getattr(product, 'category_id', None)
+
+    # Fast in-memory check for online category IDs
+    online_cat_ids = set()
+    if hasattr(product, '_prefetched_objects_cache') and 'online_categories' in product._prefetched_objects_cache:
+        online_cat_ids = {c.id for c in product._prefetched_objects_cache['online_categories']}
+    elif hasattr(product, 'online_categories'):
+        try:
+            online_cat_ids = {c.id for c in product.online_categories.all()}
+        except Exception:
+            pass
+
     # 1. Check for product-specific discount (highest priority)
-    product_discount = Discount.objects.filter(
-        base_query,
-        discount_type='PRODUCT',
-        products=product
-    ).order_by('-value').first()
-    
-    if product_discount:
-        return product_discount
-    
+    if product_id:
+        for d in active_discounts:
+            if d.discount_type == 'PRODUCT':
+                # Fast check using prefetched products
+                if any(p.id == product_id for p in d.products.all()):
+                    return d
+
     # 2. Check for category discount
-    category_query = Q(discount_type='CATEGORY') & base_query
-    
-    # Build OR conditions for category matches
-    category_conditions = Q()
-    
-    if product.category:
-        category_conditions |= Q(categories=product.category)
-    
-    if product.online_categories.exists():
-        category_conditions |= Q(online_categories__in=product.online_categories.all())
-    
-    if category_conditions:
-        category_discount = Discount.objects.filter(
-            category_query & category_conditions
-        ).order_by('-value').first()  # Get highest value category discount
-        
-        if category_discount:
-            return category_discount
-    
+    for d in active_discounts:
+        if d.discount_type == 'CATEGORY':
+            if category_id and any(c.id == category_id for c in d.categories.all()):
+                return d
+            if online_cat_ids and any(oc.id in online_cat_ids for oc in d.online_categories.all()):
+                return d
+
     # 3. Check for app-wide/global discount (lowest priority)
-    # Ensure it's truly global (no specific products or categories)
-    global_discount = Discount.objects.filter(
-        base_query,
-        discount_type='APP_WIDE',
-        products__isnull=True,
-        categories__isnull=True,
-        online_categories__isnull=True
-    ).order_by('-value').first()  # Get highest value global discount
-    
-    return global_discount
+    for d in active_discounts:
+        if d.discount_type == 'APP_WIDE':
+            # Ensure it has no specific product or category constraints
+            if not d.products.all() and not d.categories.all() and not d.online_categories.all():
+                return d
+
+    return None
 
 
 def calculate_discounted_price(product, original_price=None):

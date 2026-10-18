@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronRight,
-  Sparkles,
+  BarChart3,
   ShoppingBag,
   LogOut,
   ShieldCheck,
@@ -29,10 +29,13 @@ import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog"
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useTranslations } from "next-intl";
+import { useAICopilot } from "@/contexts/ai-copilot-context";
+import { TorongoIcon } from "@/components/ai/torongo-icon";
 
 export function UpperNav() {
   const pathname = usePathname();
   const { logout } = useAuth();
+  const { toggleOpen } = useAICopilot();
   const t = useTranslations();
 
   // Generate breadcrumb items from pathname
@@ -108,6 +111,20 @@ export function UpperNav() {
         {/* PWA Install Button */}
         <PwaInstallButton />
 
+        {/* Torongo Agent quick trigger */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={toggleOpen}
+          className="h-8 sm:h-9 border-emerald-300/80 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 hover:text-emerald-950 dark:hover:bg-emerald-900/40 text-xs px-3 rounded-xl gap-2 shadow-2xs transition-all font-semibold group"
+          title="Open Torongo Agent (Ctrl+J)"
+        >
+          <div className="h-5 w-5 rounded-md bg-emerald-950/80 dark:bg-emerald-900/60 border border-emerald-400/40 flex items-center justify-center shrink-0">
+            <TorongoIcon className="w-3.5 h-3.5 group-hover:scale-105 transition-transform" />
+          </div>
+          <span className="hidden xl:inline">Torongo Agent</span>
+        </Button>
+
         {/* Notifications */}
         <NotificationsCenter />
 
@@ -167,7 +184,7 @@ export function UpperNav() {
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="cursor-pointer text-xs rounded-lg">
               <Link href="/reports">
-                <Sparkles className="w-4 h-4 mr-2 text-indigo-500" />
+                <BarChart3 className="w-4 h-4 mr-2 text-slate-500" />
                 <span>{t("nav.reports")}</span>
               </Link>
             </DropdownMenuItem>

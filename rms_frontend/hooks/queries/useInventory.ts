@@ -234,10 +234,15 @@ export const useInfiniteProducts = (params?: any, options?: any) => {
     return useInfiniteQuery({
         queryKey: [...inventoryKeys.products.lists(), 'infinite', { params }],
         queryFn: ({ pageParam = 1 }) => productsApi.getAll({ ...params, page: pageParam }),
-        getNextPageParam: (lastPage) => {
-            if (lastPage.next) {
-                const url = new URL(lastPage.next);
-                return parseInt(url.searchParams.get('page') || '1');
+        getNextPageParam: (lastPage: any) => {
+            if (lastPage?.next) {
+                try {
+                    const url = new URL(lastPage.next, 'http://localhost:8000');
+                    return parseInt(url.searchParams.get('page') || '1');
+                } catch {
+                    const match = String(lastPage.next).match(/page=(\d+)/);
+                    return match ? parseInt(match[1]) : undefined;
+                }
             }
             return undefined;
         },
