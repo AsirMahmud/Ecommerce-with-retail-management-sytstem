@@ -131,6 +131,18 @@ export function CustomerCsvImportModal({
     errors?: string[];
   } | null>(null);
 
+  const handleReset = () => {
+    setSelectedFile(null);
+    setCsvTextContent("");
+    setParsedRows([]);
+    setPreviewRows([]);
+    setParseError(null);
+    setImportResult(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
   // Sync default customer type if changed from outside
   React.useEffect(() => {
     if (defaultCustomerType) {
